@@ -137,41 +137,50 @@ struct LiveWindowServer: WindowServerClient {
             }
         }
         let total = windowCount()
-        if !ids.isEmpty {
-            WindowServerDiagnostics.record("private list: \(ids.count) of \(total) windows")
-            return ids
-        }
-        // The private call came back empty. Fall back to the public window
-        // list: status items are small windows at the status level that sit
-        // in a display's menu bar strip.
-        let fallback = Self.publicStatusItemWindowIDs()
+        // On macOS 27 the private call can return only the main menu window
+        // and none of the status items. Merge in the status item windows the
+        // public window list shows, keeping the private order first.
+        let (fallback, stripLayers) = Self.publicStatusItemWindows()
+        var seen = Set(ids)
+        let merged = ids + fallback.filter { seen.insert($0).inserted }
         WindowServerDiagnostics.record(
-            "private list empty (error \(error.rawValue), \(total) windows); public fallback: \(fallback.count)"
+            "private list: \(ids.count) of \(total) windows (error \(error.rawValue)); "
+                + "public status items: \(fallback.count); menu bar strip layers: \(stripLayers)"
         )
-        return fallback
+        return merged
     }
 
-    /// Status item windows found through the public CGWindowList API.
-    static func publicStatusItemWindowIDs() -> [CGWindowID] {
+    /// Status item windows found through the public CGWindowList API,
+    /// plus a summary of every window layer seen in the menu bar strip.
+    static func publicStatusItemWindows() -> ([CGWindowID], String) {
         guard let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else {
-            return []
+            return ([], "none")
         }
         let statusLevel = Int(CGWindowLevelForKey(.statusWindow))
+        let mainMenuLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
         let displayTops = NSScreen.screens.map { CGDisplayBounds($0.displayID).minY }
-        return list.compactMap { info -> CGWindowID? in
+        // Menu bars are 24 to 38 points tall, depending on the display.
+        let maxHeight: CGFloat = 50
+        var layerCounts = [Int: Int]()
+        let ids = list.compactMap { info -> CGWindowID? in
             guard
                 let id = info[kCGWindowNumber as String] as? CGWindowID,
                 let layer = info[kCGWindowLayer as String] as? Int,
-                layer == statusLevel,
                 let boundsDictionary = info[kCGWindowBounds as String] as? NSDictionary,
                 let bounds = CGRect(dictionaryRepresentation: boundsDictionary),
-                bounds.height > 0, bounds.height <= 60,
+                bounds.height > 0, bounds.height <= maxHeight, bounds.width < 800,
                 displayTops.contains(where: { abs($0 - bounds.minY) <= 2 })
             else {
                 return nil
             }
+            layerCounts[layer, default: 0] += 1
+            guard layer != mainMenuLevel, layer == statusLevel else { return nil }
             return id
         }
+        let summary = layerCounts.isEmpty
+            ? "none"
+            : layerCounts.sorted { $0.key < $1.key }.map { "\($0.key)x\($0.value)" }.joined(separator: " ")
+        return (ids, summary)
     }
 
     func onScreenWindowIDs() -> Set<CGWindowID> {
