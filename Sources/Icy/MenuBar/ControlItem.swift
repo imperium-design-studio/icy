@@ -180,6 +180,17 @@ final class ControlItem {
         }
     }
 
+    // MARK: Diagnostics
+
+    /// The status item's length, for the macOS 27 hiding test.
+    var length: CGFloat {
+        get { statusItem.length }
+        set {
+            minimumWidthConstraint?.isActive = true
+            statusItem.length = newValue
+        }
+    }
+
     // MARK: Menu
 
     /// Shows a menu from the item's button.

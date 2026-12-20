@@ -31,6 +31,16 @@ struct AdvancedPane: View {
                     .help("Right-click an empty area of the menu bar for appearance and settings shortcuts.")
             }
 
+            Section("Diagnostics") {
+                LabeledContent("macOS 27 hiding test") {
+                    Button(HidingTest.isRunning ? "Running…" : "Run Test") {
+                        Task { await HidingTest.run(app: app) }
+                    }
+                    .disabled(HidingTest.isRunning)
+                }
+                .help("Tries several divider widths for about 15 seconds and saves what MenuBarAgent does to ~/Library/Logs/Icy/hiding-test.txt.")
+            }
+
             Section("Timing") {
                 LabeledContent("Show on hover delay") {
                     HStack {
