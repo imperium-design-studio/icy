@@ -84,7 +84,7 @@ final class AppModel {
         input.start()
 
         if permissions.canRun && settings.document.hasCompletedOnboarding {
-            permissions.startMonitoring(interval: 5)
+            permissions.startMonitoring(interval: 30)
             startItemManagement()
         } else {
             showOnboarding()
@@ -211,7 +211,7 @@ final class AppModel {
         settings.document.hasCompletedOnboarding = true
         onboardingWindow?.close()
         onboardingWindow = nil
-        permissions.startMonitoring(interval: 5)
+        permissions.startMonitoring(interval: 30)
         startItemManagement()
     }
 }
