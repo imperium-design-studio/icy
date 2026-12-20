@@ -114,7 +114,7 @@ struct LayoutPane: View {
     private func stateMessage(_ text: String, systemImage: String, action: (String, () -> Void)) -> some View {
         VStack(spacing: 10) {
             Image(systemName: systemImage).font(.largeTitle).foregroundStyle(.secondary)
-            Text(text).multilineTextAlignment(.center)
+            Text(text).multilineTextAlignment(.center).textSelection(.enabled)
             Button(action.0, action: action.1)
         }
         .frame(maxWidth: .infinity)

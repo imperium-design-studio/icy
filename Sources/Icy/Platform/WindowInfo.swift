@@ -39,12 +39,22 @@ struct WindowInfo: Hashable, Sendable {
 
     /// Describes specific windows, in the order given.
     static func windows(for ids: [CGWindowID]) -> [WindowInfo] {
-        guard let array = windowArray(ids),
-              let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]]
+        if let array = windowArray(ids),
+           let list = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] {
+            let windows = list.compactMap(WindowInfo.init(dictionary:))
+            if !windows.isEmpty || ids.isEmpty { return windows }
+        }
+        // Fall back to the full public list, keeping the requested order.
+        guard !ids.isEmpty,
+              let all = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]]
         else {
             return []
         }
-        return list.compactMap(WindowInfo.init(dictionary:))
+        let byID = Dictionary(
+            all.compactMap(WindowInfo.init(dictionary:)).map { ($0.windowID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return ids.compactMap { byID[$0] }
     }
 
     /// Describes every on-screen window, front to back.

@@ -158,9 +158,12 @@ final class MenuBarItemStore {
 
         guard let hiddenDivider = controls[.hiddenDivider] else {
             logger.error("Hidden divider not found among \(windows.count) status item windows")
-            loadError = windows.isEmpty
-                ? "Icy couldn't read the menu bar's items. Make sure Accessibility access is granted, then reopen Settings."
-                : "Icy couldn't find its own section dividers among \(windows.count) menu bar items."
+            let details = "Details: \(windowIDs.count) window IDs, \(windows.count) described, "
+                + "\(controlWindows.count) of Icy's items matched; \(WindowServerDiagnostics.summary)."
+            loadError = (windows.isEmpty
+                ? "Icy couldn't read the menu bar's items."
+                : "Icy couldn't find its own section dividers among \(windows.count) menu bar items.")
+                + "\n\n" + details
             knownWindowIDs = windowIDs
             hasLoaded = true
             return
