@@ -64,11 +64,36 @@ final class MenuBarController {
 
     var controlItems: [ControlItem] { [icon, hiddenDivider, alwaysHiddenDivider] }
 
-    /// Window IDs of the control items, for the item store.
+    /// Window server IDs of the control items, for the item store.
+    ///
+    /// Status item windows are matched by frame: from macOS 26 they're
+    /// hosted by Control Center, so the window numbers AppKit reports in
+    /// Icy's process aren't window server IDs.
     var controlItemWindows: [CGWindowID: ControlItemRole] {
-        controlItems.reduce(into: [:]) { result, item in
-            if let id = item.windowID { result[id] = item.role }
+        let server = WindowServer.shared
+        let candidates = server.statusItemWindowIDs(onScreenOnly: false, activeSpaceOnly: false)
+            .compactMap { id in server.bounds(of: id).map { (id, $0) } }
+        var result = [CGWindowID: ControlItemRole]()
+        for item in controlItems where item.isAddedToMenuBar {
+            // A window number that is a real server window wins.
+            if let number = item.localWindowNumber, let id = CGWindowID(exactly: number),
+               candidates.contains(where: { $0.0 == id }) {
+                result[id] = item.role
+                continue
+            }
+            guard let frame = item.cgFrame else { continue }
+            let match = candidates
+                .filter { result[$0.0] == nil }
+                .min { lhs, rhs in Self.distance(lhs.1, frame) < Self.distance(rhs.1, frame) }
+            if let match, Self.distance(match.1, frame) <= 2 {
+                result[match.0] = item.role
+            }
         }
+        return result
+    }
+
+    private static func distance(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        abs(a.midX - b.midX) + abs(a.midY - b.midY) + abs(a.width - b.width)
     }
 
     // MARK: State

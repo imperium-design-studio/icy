@@ -82,9 +82,20 @@ final class ControlItem {
 
     var window: NSWindow? { statusItem.button?.window }
 
-    var windowID: CGWindowID? {
-        guard let number = window?.windowNumber, number > 0 else { return nil }
-        return CGWindowID(number)
+    /// The window's number as Icy's process sees it. From macOS 26 the
+    /// real status item window lives in Control Center, so this is not a
+    /// window server ID and can be larger than `CGWindowID` holds. Use
+    /// `MenuBarController.controlItemWindows` to find the server window.
+    var localWindowNumber: Int? {
+        window?.windowNumber
+    }
+
+    /// The item's frame in global top-left-origin (Core Graphics)
+    /// coordinates, for matching against window server windows.
+    var cgFrame: CGRect? {
+        guard let frame else { return nil }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(x: frame.minX, y: primaryHeight - frame.maxY, width: frame.width, height: frame.height)
     }
 
     /// The item's frame in AppKit coordinates.
