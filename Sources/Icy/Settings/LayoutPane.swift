@@ -132,7 +132,7 @@ private struct LayoutRow: View {
                             LayoutItemView(app: app, item: item)
                         }
                         .dropDestination(for: String.self) { keys, _ in
-                            drop(keys, at: index)
+                            _ = drop(keys, at: index)
                         }
                 }
                 // Dropping past the last item appends.
