@@ -77,19 +77,14 @@ final class SpacingController {
             return !SpacingOffset.selfRestartingApps.contains(id)
         }
 
+        // One app at a time: quitting many apps at once can make the
+        // window server drop some of their items.
         var failures = [String]()
-        await withTaskGroup(of: String?.self) { group in
-            for running in apps {
-                let name = running.localizedName ?? running.bundleIdentifier ?? "Unknown app"
-                let url = running.bundleURL
-                let pid = running.processIdentifier
-                group.addTask { @MainActor in
-                    guard let url, let running = NSRunningApplication(processIdentifier: pid) else { return name }
-                    return await Self.relaunch(running, url: url) ? nil : name
-                }
-            }
-            for await failure in group {
-                if let failure { failures.append(failure) }
+        for running in apps {
+            let name = running.localizedName ?? running.bundleIdentifier ?? "Unknown app"
+            guard let url = running.bundleURL, await Self.relaunch(running, url: url) else {
+                failures.append(name)
+                continue
             }
         }
         failedApps = failures.sorted()
