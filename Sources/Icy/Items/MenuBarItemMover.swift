@@ -26,6 +26,7 @@ final class MenuBarItemMover {
         case deliveryTimedOut
         case noResponse(String)
         case cancelled
+        case unsupportedOnThisMacOS
 
         var errorDescription: String? {
             switch self {
@@ -36,6 +37,7 @@ final class MenuBarItemMover {
             case .deliveryTimedOut: "The system didn't deliver the move events in time."
             case .noResponse(let name): "\(name) didn't respond to the move."
             case .cancelled: "The move was cancelled."
+            case .unsupportedOnThisMacOS: "Moving items isn't supported on this version of macOS yet."
             }
         }
     }
@@ -71,6 +73,9 @@ final class MenuBarItemMover {
 
     func move(_ item: MenuBarItem, to destination: Destination) async throws {
         guard item.tag.isMovable else { throw MoveError.notMovable(item.displayName) }
+        // Items found through Accessibility (macOS 27) have no window to
+        // send move events to yet.
+        guard !item.hasSyntheticWindowID else { throw MoveError.unsupportedOnThisMacOS }
         guard AX.isTrusted else { throw MoveError.missingAccessibility }
 
         try await waitForUserIdle()

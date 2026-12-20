@@ -83,6 +83,59 @@ actor ItemSourceResolver {
         return result
     }
 
+    /// A status item as Accessibility reports it.
+    struct ExtrasItem: Sendable {
+        let pid: pid_t
+        let bundleIdentifier: String?
+        let appName: String?
+        let index: Int
+        let frame: CGRect
+        let title: String?
+        let identifier: String?
+        let help: String?
+        let actions: [String]
+    }
+
+    /// Every app's status items from its Accessibility extras menu bar.
+    ///
+    /// On macOS 27 status items no longer have windows of their own
+    /// (MenuBarAgent draws them all), so this is the only per-item source.
+    func extrasItems(includingOwnProcess: Bool) -> [ExtrasItem] {
+        guard AX.isTrusted else { return [] }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        var result = [ExtrasItem]()
+        let apps = NSWorkspace.shared.runningApplications.filter { app in
+            app.isFinishedLaunching && !app.isTerminated
+                && !(app.activationPolicy == .regular && appsWithoutExtras.contains(app.processIdentifier))
+                && (includingOwnProcess || app.processIdentifier != ownPID)
+        }
+        for app in apps {
+            let pid = app.processIdentifier
+            guard let bar = AX.extrasMenuBar(of: AX.application(pid: pid)) else {
+                if app.activationPolicy == .regular {
+                    appsWithoutExtras.insert(pid)
+                }
+                continue
+            }
+            for (index, child) in AX.children(of: bar).enumerated() {
+                guard let frame = AX.frame(of: child) else { continue }
+                result.append(ExtrasItem(
+                    pid: pid,
+                    bundleIdentifier: app.bundleIdentifier,
+                    appName: app.localizedName,
+                    index: index,
+                    frame: frame,
+                    title: AX.title(of: child),
+                    identifier: AX.identifier(of: child),
+                    help: AX.attribute(child, kAXHelpAttribute, as: String.self)
+                        ?? AX.attribute(child, kAXDescriptionAttribute, as: String.self),
+                    actions: AX.actions(of: child)
+                ))
+            }
+        }
+        return result
+    }
+
     /// Forgets apps that quit so a relaunched app is checked again.
     func applicationsChanged(running: Set<pid_t>) {
         appsWithoutExtras.formIntersection(running)

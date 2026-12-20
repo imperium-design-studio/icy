@@ -92,6 +92,15 @@ final class MenuBarController {
         return result
     }
 
+    /// AppKit's frames for the control items that are in the menu bar.
+    var controlItemFrames: [ControlItemRole: CGRect] {
+        var result = [ControlItemRole: CGRect]()
+        for item in controlItems where item.isAddedToMenuBar {
+            if let frame = item.cgFrame { result[item.role] = frame }
+        }
+        return result
+    }
+
     private static func distance(_ a: CGRect, _ b: CGRect) -> CGFloat {
         abs(a.midX - b.midX) + abs(a.midY - b.midY) + abs(a.width - b.width)
     }

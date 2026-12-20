@@ -58,6 +58,7 @@ final class AppModel {
 
     func start() {
         items.controlItemWindows = { [weak self] in self?.menuBar.controlItemWindows ?? [:] }
+        items.controlItemFrames = { [weak self] in self?.menuBar.controlItemFrames ?? [:] }
         items.isPaused = { [weak self] in self?.mover.isBusy ?? false }
         items.onChange = { [weak self] newItems, isInitial in
             guard let self else { return }

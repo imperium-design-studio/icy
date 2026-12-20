@@ -24,6 +24,10 @@ struct MenuBarItem: Hashable, Sendable, Identifiable {
 
     var id: CGWindowID { windowID }
 
+    /// Whether the item was found through Accessibility and has a
+    /// stand-in ID instead of a real window (macOS 27).
+    var hasSyntheticWindowID: Bool { windowID >= 0xF000_0000 }
+
     var isMovable: Bool { tag.isMovable && controlItem == nil }
     var canBeHidden: Bool { tag.canBeHidden }
 
@@ -64,7 +68,7 @@ struct MenuBarItem: Hashable, Sendable, Identifiable {
 
     /// The current frame, read fresh from the window server.
     var currentBounds: CGRect? {
-        WindowServer.shared.bounds(of: windowID)
+        hasSyntheticWindowID ? bounds : WindowServer.shared.bounds(of: windowID)
     }
 }
 

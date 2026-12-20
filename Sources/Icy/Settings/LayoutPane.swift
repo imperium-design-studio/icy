@@ -47,7 +47,7 @@ struct LayoutPane: View {
                     stateMessage(
                         error,
                         systemImage: "exclamationmark.triangle",
-                        action: ("Try Again", { Task { await app.items.refresh() } })
+                        action: ("Try Again", { Task { await app.items.writeDiagnostics(); await app.items.refresh() } })
                     )
                 }
             } else if !app.items.hasLoaded {
