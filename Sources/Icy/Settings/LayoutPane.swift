@@ -42,6 +42,14 @@ struct LayoutPane: View {
                         action: ("Grant Access…", { app.permissions.requestScreenRecording() })
                     )
                 }
+            } else if let error = app.items.loadError {
+                Section {
+                    stateMessage(
+                        error,
+                        systemImage: "exclamationmark.triangle",
+                        action: ("Try Again", { Task { await app.items.refresh() } })
+                    )
+                }
             } else if !app.items.hasLoaded {
                 Section {
                     HStack {

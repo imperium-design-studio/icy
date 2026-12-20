@@ -18,6 +18,9 @@ final class MenuBarItemStore {
     private(set) var controlItems: [ControlItemRole: MenuBarItem] = [:]
     /// Whether at least one refresh has completed.
     private(set) var hasLoaded = false
+    /// Why the last refresh couldn't sort items into sections, if it
+    /// couldn't. Shown instead of a loading spinner.
+    private(set) var loadError: String?
 
     /// Called after each refresh that changed something. The set holds the
     /// tags of items whose windows are new since the previous refresh
@@ -69,7 +72,7 @@ final class MenuBarItemStore {
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let current = WindowServer.shared.statusItemWindowIDs(onScreenOnly: false, activeSpaceOnly: true)
+                let current = Self.currentWindowIDs()
                 if current != self.knownWindowIDs {
                     Task { await self.refresh() }
                 }
@@ -101,9 +104,17 @@ final class MenuBarItemStore {
             }
         }
 
-        let windowIDs = WindowServer.shared.statusItemWindowIDs(onScreenOnly: false, activeSpaceOnly: true)
+        let windowIDs = Self.currentWindowIDs()
         let windows = WindowInfo.windows(for: windowIDs)
-        let controlWindows = controlItemWindows()
+        var controlWindows = controlItemWindows()
+        // The window title of a status item is its autosave name, which
+        // identifies Icy's own items even when frames don't line up.
+        for window in windows where controlWindows[window.windowID] == nil {
+            if let title = window.title, let role = ControlItemRole(rawValue: title) {
+                controlWindows[window.windowID] = role
+            }
+        }
+        logger.debug("Refresh: \(windowIDs.count) windows, \(controlWindows.count) control items")
         let foreign = windows.filter { controlWindows[$0.windowID] == nil }
         let sources = await ItemSourceResolver.shared.resolve(windows: foreign)
 
@@ -146,9 +157,15 @@ final class MenuBarItemStore {
         }
 
         guard let hiddenDivider = controls[.hiddenDivider] else {
-            logger.warning("Hidden divider not found; skipping section assignment")
+            logger.error("Hidden divider not found among \(windows.count) status item windows")
+            loadError = windows.isEmpty
+                ? "Icy couldn't read the menu bar's items. Make sure Accessibility access is granted, then reopen Settings."
+                : "Icy couldn't find its own section dividers among \(windows.count) menu bar items."
+            knownWindowIDs = windowIDs
+            hasLoaded = true
             return
         }
+        loadError = nil
         let alwaysHiddenDivider = controls[.alwaysHiddenDivider]
 
         var newSections: [SectionName: [MenuBarItem]] = [.visible: [], .hidden: [], .alwaysHidden: []]
@@ -177,6 +194,16 @@ final class MenuBarItemStore {
         if changed || isInitial {
             onChange?(newTags, isInitial)
         }
+    }
+
+    /// Status item windows on the active space. If the space filter finds
+    /// nothing (it relies on a private call whose behavior can change),
+    /// falls back to every status item window.
+    private static func currentWindowIDs() -> [CGWindowID] {
+        let server = WindowServer.shared
+        let onActiveSpace = server.statusItemWindowIDs(onScreenOnly: false, activeSpaceOnly: true)
+        if !onActiveSpace.isEmpty { return onActiveSpace }
+        return server.statusItemWindowIDs(onScreenOnly: false, activeSpaceOnly: false)
     }
 
     /// Builds the stable tag for a window.
