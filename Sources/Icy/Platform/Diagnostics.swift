@@ -67,11 +67,71 @@ enum Diagnostics {
         do {
             let names = try FileManager.default.subpathsOfDirectory(atPath: base.path)
             lines.append("  \(names.count) entries in \(base.path)")
-            for name in names.prefix(40) { lines.append("    \(name)") }
+            for name in names.prefix(60) {
+                let url = base.appendingPathComponent(name)
+                var isDirectory: ObjCBool = false
+                FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                lines.append("    \(name)\(isDirectory.boolValue ? "/" : "")")
+                guard !isDirectory.boolValue, name.hasSuffix(".plist") else { continue }
+                if let data = try? Data(contentsOf: url),
+                   let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) {
+                    lines.append(contentsOf: describe(plist, indent: 6, depth: 0))
+                } else {
+                    lines.append("      (unreadable)")
+                }
+            }
         } catch {
             lines.append("  can't list \(base.path): \(error.localizedDescription)")
         }
+        for domain in ["com.apple.MenuBarAgent", "com.apple.MenuBar", "com.apple.controlcenter"] {
+            let keys = CFPreferencesCopyKeyList(
+                domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost
+            ) as? [String] ?? []
+            lines.append("  defaults \(domain): \(keys.count) keys")
+            if !keys.isEmpty,
+               let values = CFPreferencesCopyMultiple(
+                   keys as CFArray, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost
+               ) as? [String: Any] {
+                lines.append(contentsOf: describe(values, indent: 4, depth: 0))
+            }
+        }
         return lines
+    }
+
+    /// A property list's structure and short values, for working out the
+    /// format of macOS 27's menu bar files.
+    private static func describe(_ value: Any, indent: Int, depth: Int) -> [String] {
+        let pad = String(repeating: " ", count: indent)
+        guard depth < 5 else { return ["\(pad)…"] }
+        switch value {
+        case let dictionary as [String: Any]:
+            return dictionary.keys.sorted().prefix(80).flatMap { key -> [String] in
+                let child = dictionary[key]!
+                if child is [String: Any] || child is [Any] {
+                    return ["\(pad)\(key):"] + describe(child, indent: indent + 2, depth: depth + 1)
+                }
+                return ["\(pad)\(key): \(short(child))"]
+            }
+        case let array as [Any]:
+            return array.prefix(80).enumerated().flatMap { index, child -> [String] in
+                if child is [String: Any] || child is [Any] {
+                    return ["\(pad)[\(index)]:"] + describe(child, indent: indent + 2, depth: depth + 1)
+                }
+                return ["\(pad)[\(index)] \(short(child))"]
+            }
+        default:
+            return ["\(pad)\(short(value))"]
+        }
+    }
+
+    private static func short(_ value: Any) -> String {
+        if let data = value as? Data {
+            if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) {
+                return "<data plist> \(String(describing: plist).prefix(300))"
+            }
+            return "<\(data.count) bytes>"
+        }
+        return "\(type(of: value)) \(String(describing: value).prefix(200))"
     }
 
     static func write(extras: [ItemSourceResolver.ExtrasItem], controlFrames: [ControlItemRole: CGRect]) {
